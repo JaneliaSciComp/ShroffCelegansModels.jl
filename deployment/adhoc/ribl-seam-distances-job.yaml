@@ -1,0 +1,66 @@
+# One-off diagnostic Job (test env): RIBL/RIBR distance to L- vs R-named seam
+# cells per timepoint, computed from the raw lattice.csv, from the spline model,
+# and from the untwisted LR coordinate. See web/scripts/ribl_seam_distances.jl.
+#
+# The script is NOT baked into the image; ship it via a ConfigMap:
+#   oc create configmap ribl-seam-distances-script \
+#     --from-file=ribl_seam_distances.jl=web/scripts/ribl_seam_distances.jl \
+#     -n shroff-data-test --dry-run=client -o yaml | oc apply -f -
+#   oc apply -f deployment/adhoc/ribl-seam-distances-job.yaml
+#   oc logs -f job/ribl-seam-distances -n shroff-data-test
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ribl-seam-distances
+  namespace: shroff-data-test
+  labels:
+    app: shroff-data-test
+    component: ribl-seam-distances
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels:
+        app: shroff-data-test
+        component: ribl-seam-distances
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ribl-seam-distances
+          image: image-registry.openshift-image-registry.svc:5000/shroff-data-test/shroff-data-test:latest
+          command:
+            - julia
+            - --threads=auto
+            - --project=/app/ShroffCelegansModels.jl/web
+            - /scripts/ribl_seam_distances.jl
+          workingDir: /app/ShroffCelegansModels.jl
+          env:
+            - name: RIBL_GROUPS
+              value: "OD1599_NU"
+            - name: RIBL_CELLS
+              value: "RIBL,RIBR"
+            - name: RIBL_OUT_DIR
+              value: /data/annotations/lattice_orientation
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+            - name: nearline
+              mountPath: /nearline/shroff
+              readOnly: true
+            - name: annotations
+              mountPath: /data/annotations
+          resources:
+            requests: {memory: 4Gi, cpu: 500m}
+            limits: {memory: 8Gi, cpu: "4"}
+      volumes:
+        - name: script
+          configMap:
+            name: ribl-seam-distances-script
+        - name: nearline
+          persistentVolumeClaim:
+            claimName: shroff-data-test-nearline
+        - name: annotations
+          persistentVolumeClaim:
+            claimName: shroff-data-test-annotations

@@ -334,7 +334,7 @@ function fix_annotation_ap_axis(
             twisted_color[] = repeat(color, length(tmodel))
             twisted_seam_cells[] = swapyz_scale.(seam_cell_pts(tmodel, 0))
             twisted_seam_cell_labels[] = twisted_seam_cells[] .- Ref(Point3f(2,0,0))
-            twisted_seam_cell_text[] = [String.(tmodel.names[1:2:end]); String.(tmodel.names[2:2:end])]
+            twisted_seam_cell_text[] = [String.(tmodel.names[2:2:end]); String.(tmodel.names[1:2:end])]
             annotation_positions = twisted_annotation_positions(value)
             if !ismissing(annotation_positions)
                 twisted_annotation_text[] = get_annotation_text(annotation_positions)
