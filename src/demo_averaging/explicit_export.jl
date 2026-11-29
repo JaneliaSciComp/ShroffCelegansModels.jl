@@ -27,27 +27,37 @@ using DataFrames: DataFrame, ByRow, vcat, select, subset!
 using Dates: Dates
 
 """
+Canonical whitelist of seam cells (real anatomical seam cells plus the
+virtual/pseudo seam cells `a0L`/`a0R`, which have no embryonic-lineage
+identity). Used to decide which positional/common names are allowed to
+fall back to their own name in the `lineage_name` column when no lineage
+mapping exists — any other unresolvable positional name is still dropped.
+"""
+const SEAM_CELL_NAMES = ["a0L", "a0R", "H0L", "H0R", "H1L", "H1R", "H2L", "H2R",
+                         "V1L", "V1R", "V2L", "V2R", "V3L", "V3R", "V4L", "V4R",
+                         "V5L", "V5R", "V6L", "V6R", "TL", "TR"]
+
+"""
     get_seam_cells_explicit_df(avg_models; positional_to_lineage_dict)
 
 Build the seam-cell rows for the posttwitch explicit dataframe. Reads
 the seam cell points from each `avg_model` and translates their
 positional names to lineage names via `positional_to_lineage_dict`.
-Rows whose lineage couldn't be resolved are dropped at the caller.
+Seam cells with no lineage mapping (e.g. `a0L`/`a0R`) keep their
+positional/seam-cell name in the `lineage_name` column instead of being
+dropped.
 """
 function get_seam_cells_explicit_df(
     avg_models;
     positional_to_lineage_dict::Dict,
 )
-    seam_cell_names = ["a0L", "a0R", "H0L", "H0R", "H1L", "H1R", "H2L", "H2R",
-                       "V1L", "V1R", "V2L", "V2R", "V3L", "V3R", "V4L", "V4R",
-                       "V5L", "V5R", "V6L", "V6R", "TL", "TR"]
     # Reorder right-then-left so the seam-cell-pts layout matches the
     # avg_model output.
-    seam_cell_names = seam_cell_names[[2:2:end; 1:2:end]]
+    seam_cell_names = SEAM_CELL_NAMES[[2:2:end; 1:2:end]]
     seam_cell_lineage_names = get.(
         (positional_to_lineage_dict,),
         seam_cell_names,
-        missing,
+        seam_cell_names,
     )
     dfs = map(enumerate(avg_models)) do (i, model)
         pts = seam_cell_pts(model, 2)
@@ -62,7 +72,7 @@ function get_seam_cells_explicit_df(
             AP_micrometers = pts .|> x -> x[2],
         )
     end
-    subset(vcat(dfs...), :lineage_name => ByRow(!ismissing))
+    vcat(dfs...)
 end
 
 """
@@ -76,7 +86,10 @@ Returns `(; pretwitch_explicit_df, posttwitch_for_ben_explicit_df, combined_df)`
 - `pretwitch_explicit_df`: pretwitch coords aligned to the first avg_model frame.
 - `posttwitch_for_ben_explicit_df`: `_for_ben.csv` rows translated to
   the explicit schema, with positional names mapped to lineage names
-  via `annotation_name_translation_df`.
+  via `annotation_name_translation_df`. Whitelisted seam cells with no
+  lineage mapping (e.g. `a0L`/`a0R`, see `SEAM_CELL_NAMES`) keep their
+  positional name instead of being dropped; any other unresolvable
+  positional name is still dropped.
 - `combined_df`: vertical concatenation of the two.
 
 The `_for_ben.csv` already contains the seam cells (added to the averaged
@@ -104,7 +117,8 @@ function get_combined_explicit_df(;
     # LR flipped: RL = -LR (-x). VD = +z (post-twitch z already in VD
     # orientation, not negated). AP (y) unchanged.
     posttwitch_for_ben_explicit_df = select(ben_df,
-        :cell => ByRow(cell -> get(positional_to_lineage_dict, cell, missing)) => :lineage_name,
+        :cell => ByRow(cell -> get(positional_to_lineage_dict, cell,
+                                    cell in SEAM_CELL_NAMES ? cell : missing)) => :lineage_name,
         :time => :minutes_post_first_cleavage,
         :x => ByRow(-) => :RL_micrometers,
         :z => :VD_micrometers,
