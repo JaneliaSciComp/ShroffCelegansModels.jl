@@ -1,0 +1,66 @@
+# One-off diagnostic Job (test env): why nearest_central_pt picks a different body
+# segment than the cell's own AP position (RIBL), and the resulting untwisted-AP error.
+# See web/scripts/ribl_central_mismatch.jl.
+#
+# The script is NOT baked into the image; ship it via a ConfigMap:
+#   oc create configmap ribl-central-mismatch-script \
+#     --from-file=ribl_central_mismatch.jl=web/scripts/ribl_central_mismatch.jl \
+#     -n shroff-data-test --dry-run=client -o yaml | oc apply -f -
+#   oc apply -f deployment/adhoc/ribl-central-mismatch-job.yaml
+#   oc logs -f job/ribl-central-mismatch -n shroff-data-test
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ribl-central-mismatch
+  namespace: shroff-data-test
+  labels:
+    app: shroff-data-test
+    component: ribl-central-mismatch
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels:
+        app: shroff-data-test
+        component: ribl-central-mismatch
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ribl-central-mismatch
+          image: image-registry.openshift-image-registry.svc:5000/shroff-data-test/shroff-data-test:latest
+          command:
+            - julia
+            - --threads=auto
+            - --project=/app/ShroffCelegansModels.jl/web
+            - /scripts/ribl_central_mismatch.jl
+          workingDir: /app/ShroffCelegansModels.jl
+          env:
+            - name: RIBL_GROUPS
+              value: "OD1599_NU"
+            - name: RIBL_CELLS
+              value: "RIBL,RIBR"
+            - name: RIBL_OUT_DIR
+              value: /data/annotations/lattice_orientation
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+            - name: nearline
+              mountPath: /nearline/shroff
+              readOnly: true
+            - name: annotations
+              mountPath: /data/annotations
+          resources:
+            requests: {memory: 4Gi, cpu: 500m}
+            limits: {memory: 8Gi, cpu: "4"}
+      volumes:
+        - name: script
+          configMap:
+            name: ribl-central-mismatch-script
+        - name: nearline
+          persistentVolumeClaim:
+            claimName: shroff-data-test-nearline
+        - name: annotations
+          persistentVolumeClaim:
+            claimName: shroff-data-test-annotations

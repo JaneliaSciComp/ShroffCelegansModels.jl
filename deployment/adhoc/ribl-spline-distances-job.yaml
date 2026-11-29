@@ -1,0 +1,66 @@
+# One-off diagnostic Job (test env): RIBL/RIBR minimum distance to the right
+# (transverse spline 1) and left (spline 17) curves of the model, per timepoint,
+# plus nearest-of-32 spline and the central-spline parameter. See web/scripts/ribl_spline_distances.jl.
+#
+# The script is NOT baked into the image; ship it via a ConfigMap:
+#   oc create configmap ribl-spline-distances-script \
+#     --from-file=ribl_spline_distances.jl=web/scripts/ribl_spline_distances.jl \
+#     -n shroff-data-test --dry-run=client -o yaml | oc apply -f -
+#   oc apply -f deployment/adhoc/ribl-spline-distances-job.yaml
+#   oc logs -f job/ribl-spline-distances -n shroff-data-test
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ribl-spline-distances
+  namespace: shroff-data-test
+  labels:
+    app: shroff-data-test
+    component: ribl-spline-distances
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels:
+        app: shroff-data-test
+        component: ribl-spline-distances
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ribl-spline-distances
+          image: image-registry.openshift-image-registry.svc:5000/shroff-data-test/shroff-data-test:latest
+          command:
+            - julia
+            - --threads=auto
+            - --project=/app/ShroffCelegansModels.jl/web
+            - /scripts/ribl_spline_distances.jl
+          workingDir: /app/ShroffCelegansModels.jl
+          env:
+            - name: RIBL_GROUPS
+              value: "OD1599_NU"
+            - name: RIBL_CELLS
+              value: "RIBL,RIBR"
+            - name: RIBL_OUT_DIR
+              value: /data/annotations/lattice_orientation
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+            - name: nearline
+              mountPath: /nearline/shroff
+              readOnly: true
+            - name: annotations
+              mountPath: /data/annotations
+          resources:
+            requests: {memory: 4Gi, cpu: 500m}
+            limits: {memory: 8Gi, cpu: "4"}
+      volumes:
+        - name: script
+          configMap:
+            name: ribl-spline-distances-script
+        - name: nearline
+          persistentVolumeClaim:
+            claimName: shroff-data-test-nearline
+        - name: annotations
+          persistentVolumeClaim:
+            claimName: shroff-data-test-annotations
