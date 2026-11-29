@@ -8,4 +8,5 @@ using Test
     include("smooth_lattice.jl")
     include("transform_annotations.jl")
     include("flat_prime.jl")
+    include("fourier_contour.jl")
 end
