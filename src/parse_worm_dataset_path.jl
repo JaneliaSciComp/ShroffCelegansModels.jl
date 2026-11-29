@@ -62,12 +62,19 @@ function _latest_cache_path(filename::AbstractString)
 end
 
 """
-    prime_annotation_caches()
+    prime_annotation_caches(n_timepoints::Integer = 371)
 
 Load `my_annotation_position_cache` and `annotations_cache` from the freshest
 available HDF5 — the recompute pipeline's PVC output when it's newer than the
 snapshot baked into the image, else the baked-in copy (see `_latest_cache_path`).
 Each load is guarded by `isempty`, so it's a no-op once primed.
+
+The cache filenames are tagged with `n_timepoints` (`..._n\$(n_timepoints).h5`),
+matching `avg_models_n*.h5`. These are per-dataset position vectors indexed
+1:n_timepoints with no length recorded anywhere else; a cache built at a
+different `n_timepoints` (e.g. a one-off validation run) is silently
+incompatible; tagging the filename keeps such a run from ever being loaded
+into — and corrupting — the standard run's cache.
 
 This logic used to run at module top level, but module bodies execute during
 *precompilation* — which froze the build-time (bundled, Windows-keyed) snapshot
@@ -75,10 +82,10 @@ into the .ji and meant the runtime PVC copy was never picked up. Call this
 explicitly at service startup instead (the recompute pipeline and the
 show_average web app do).
 """
-function prime_annotation_caches()
+function prime_annotation_caches(n_timepoints::Integer = 371)
     try
         if isempty(my_annotation_position_cache)
-            path = _latest_cache_path("my_annotation_position_cache.h5")
+            path = _latest_cache_path("my_annotation_position_cache_n$(n_timepoints).h5")
             @info "Loading straightened annotation positions..." path
             load_annotation_cache(; filename = path)
         end
@@ -87,7 +94,7 @@ function prime_annotation_caches()
     end
     try
         if isempty(annotations_cache)
-            path = _latest_cache_path("annotations_cache.h5")
+            path = _latest_cache_path("annotations_cache_n$(n_timepoints).h5")
             @info "Loading warped annotation positions..." path
             load_annotations_cache(; filename = path)
         end

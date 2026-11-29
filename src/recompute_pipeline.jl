@@ -163,11 +163,15 @@ function run_recompute_pipeline(;
 
     # Prime `annotations_cache` and `my_annotation_position_cache` at runtime
     # (this used to run at module init, but that baked the build-time snapshot
-    # into the .ji — see prime_annotation_caches). Phase 0 just archived the
-    # previous run's PVC cache out of output_dir, so `_latest_cache_path` falls
-    # back to the baked-in snapshot here — the same warm baseline as before.
+    # into the .ji — see prime_annotation_caches). These are rolling caches
+    # (no date in the filename — see `_archive_previous_outputs!`), so phase 0
+    # leaves them in place and this call warm-starts from whatever the last
+    # run at this same `n_timepoints` left behind. The filename is tagged with
+    # `n_timepoints` precisely so a run at a different `n_timepoints` (e.g. a
+    # one-off validation run) can never load — and silently corrupt — this
+    # cache; see `prime_annotation_caches`.
     _phase("1a/8 prime_caches") do
-        prime_annotation_caches()
+        prime_annotation_caches(n_timepoints)
     end
 
     # Selectively invalidate only datasets whose mtimes have advanced since the
@@ -180,7 +184,7 @@ function run_recompute_pipeline(;
     # 1c. Load any per-dataset checkpoint files from a previous interrupted
     #     run. Files for paths just invalidated above are skipped.
     n_checkpoints_loaded = _phase("1c/8 load_checkpoints") do
-        _load_dataset_checkpoints!(checkpoint_dir, flattened)
+        _load_dataset_checkpoints!(checkpoint_dir, flattened, n_timepoints)
     end
     @info "Checkpoints loaded" n=n_checkpoints_loaded dir=checkpoint_dir
 
@@ -466,8 +470,8 @@ function run_recompute_pipeline(;
     # instead of the stale snapshots baked into the container image.
     # parse_worm_dataset_path.jl picks up these files at module init when
     # `RECOMPUTE_OUTPUT_DIR` env is set or its default exists.
-    annotations_cache_h5 = joinpath(output_dir, "annotations_cache.h5")
-    my_positions_h5 = joinpath(output_dir, "my_annotation_position_cache.h5")
+    annotations_cache_h5 = joinpath(output_dir, "annotations_cache_n$(n_timepoints).h5")
+    my_positions_h5 = joinpath(output_dir, "my_annotation_position_cache_n$(n_timepoints).h5")
     _phase("8b/8 persist_caches") do
         try
             _write_atomic(annotations_cache_h5) do tmp
@@ -515,7 +519,10 @@ end
 #   - subdirectories (already-archived, `checkpoint/`, etc.)
 #   - in-progress `.tmp.*` writes
 #   - "rolling" cache files that get overwritten each run (no date in name):
-#     annotations_cache.h5, my_annotation_position_cache.h5, avg_models_n*.h5
+#     annotations_cache_n*.h5, my_annotation_position_cache_n*.h5, avg_models_n*.h5
+#     (the `n*` tag is the run's `n_timepoints`, e.g. `_n371` — see
+#     `prime_annotation_caches`; it keeps a run at a different `n_timepoints`
+#     from ever loading, and corrupting, another run's rolling cache)
 #
 # A file is considered "dated" if it contains a `YYYY_MM_DD` substring (with
 # or without the trailing `_HHMMSS`). Cache files have no date and therefore
@@ -777,11 +784,19 @@ end
 # Read all `<checkpoint_dir>/*.h5` files (skipping stale `*.tmp.*` artefacts)
 # and insert each into `my_annotation_position_cache`. Entries whose `path`
 # attribute is NOT in the current dataset list are ignored (treated as stale,
-# left on disk for human inspection — likely from an older config). Returns
-# the count loaded.
+# left on disk for human inspection — likely from an older config). Entries
+# whose timepoint count doesn't match `n_timepoints` are ignored the same way:
+# `checkpoint_dir` is shared across runs regardless of `n_timepoints` (unlike
+# the rolling `annotations_cache_n*.h5` / `my_annotation_position_cache_n*.h5`,
+# it isn't tagged), so a run at a different `n_timepoints` that was killed or
+# crashed before its success-path cleanup would otherwise leave behind
+# checkpoints that silently corrupt a later, differently-sized run — the same
+# failure this file's `n_timepoints` tagging exists to prevent (see
+# `prime_annotation_caches`). Returns the count loaded.
 function _load_dataset_checkpoints!(
     checkpoint_dir::AbstractString,
     datasets::Vector{<:ShroffCelegansModels.Datasets.NormalizedDataset},
+    n_timepoints::Integer,
 )::Int
     isdir(checkpoint_dir) || return 0
     # Build the valid-paths set from CURRENT datasets, not what was on disk
@@ -791,6 +806,7 @@ function _load_dataset_checkpoints!(
     n_loaded = 0
     n_skipped_invalidated = 0
     n_skipped_other = 0
+    n_skipped_wrong_n = 0
     for fname in readdir(checkpoint_dir)
         endswith(fname, ".h5") || continue
         occursin(".tmp.", fname) && (rm(joinpath(checkpoint_dir, fname); force=true); continue)
@@ -810,6 +826,10 @@ function _load_dataset_checkpoints!(
                 # cheap and tolerant.
                 g = h5f["positions"]
                 tps = sort(parse.(Int, last.(split.(filter(startswith("timepoint_"), keys(g)), "_"))))
+                if length(tps) != n_timepoints
+                    n_skipped_wrong_n += 1
+                    return
+                end
                 positions = Vector{Vector{Point3{Float64}}}(undef, length(tps))
                 for tp_i in tps
                     tp_name = @sprintf("timepoint_%03d", tp_i)
@@ -824,6 +844,7 @@ function _load_dataset_checkpoints!(
         end
     end
     n_skipped_other > 0 && @info "Checkpoint files skipped (path not in current config)" n=n_skipped_other
+    n_skipped_wrong_n > 0 && @info "Checkpoint files skipped (timepoint count doesn't match this run's n_timepoints)" n=n_skipped_wrong_n n_timepoints
     return n_loaded
 end
 

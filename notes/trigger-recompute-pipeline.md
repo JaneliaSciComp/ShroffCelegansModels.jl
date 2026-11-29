@@ -58,9 +58,12 @@ $OC logs -f -n $NS <pod-name>
   `/data/annotations/recompute/` outputs into a timestamped `archive_*` dir,
   then writes fresh averaged HDF5, CSVs, caches, the meshscatter HTML, and the
   yz/xz movies.
-- For a faster validation run, override `N_TIMEPOINTS` (e.g. `51`). You can't
-  set env on `oc create job --from`, so either edit the CronJob's env first or
-  apply a one-off Job manifest with the override.
+- Don't override `N_TIMEPOINTS` for a "faster validation run" — a run at a
+  different `n_timepoints` than production's (371) causes more problems than
+  it saves: it silently corrupts the shared rolling caches for the next
+  standard-`n_timepoints` run (see the `[6/8] Averaging group` `BoundsError`
+  incident, 2026-09-15, root-caused to a stale `N=51` cache). Always run at
+  the production default.
 - `concurrencyPolicy: Forbid` only governs CronJob-spawned jobs; a manually
   created Job can still race a cron run on the shared
   `/data/annotations/recompute/checkpoint/` dir. Check for a running
