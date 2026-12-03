@@ -33,3 +33,6 @@ LocalPreferences.toml
 /ThinPlateSplines.jl/
 /scripts/_local_static_export_test.jl
 /movies/
+
+# Outputs of scripts/pretwitch_ap_rank_export.jl / pretwitch_ap_rank_movie.jl
+/pretwitch_ap_rank/
