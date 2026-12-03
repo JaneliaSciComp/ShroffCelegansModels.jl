@@ -274,7 +274,7 @@ async function load(){
       const res = await fetch('data.json'), rd = res.body.getReader(), parts = []; let got = 0;
       for (;;){ const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('#load').textContent = `Loading data… ${(got/1048576).toFixed(1)} MB`; }
       D = JSON.parse(await new Blob(parts).text());
-    } catch (err) { $('#load').textContent = 'Could not load data.json. Open the standalone HTML instead, or serve this folder over HTTP.'; return; }
+    } catch (err) { $('#load').textContent = 'Could not load data.json. This page loads its data from a data.json file beside it, which browsers block for files opened from disk. Open pretwitch_ap_rank_standalone.html instead, which has the data built in, or serve this folder over HTTP (python3 -m http.server).'; return; }
   }
   prep(); draw3s(); drawAll();
 }
