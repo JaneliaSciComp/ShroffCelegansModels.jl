@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pretwitch AP rank</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical lab notebook — the finding, the embryo, the controls; nothing else.
+   IDEA: a lightsheet viewer bench: the embryo under the objective, a time scrubber, a readout strip.
+   PICTURE: the rotatable 3D pretwitch embryo, cells colored by where they end up on the early posttwitch AP axis.
+   COLOUR and TYPE: stone ground, white/near-black viewer stage, viridis cells, brick accent for the time cursor; Schibsted Grotesk.
+   LAYOUT: stage left (wide), two linked readouts right; controls under the stage; method notes and rank table below. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#151413,#ecebe8);--mute:light-dark(#5d5a55,#a29f99);
+ --panel:light-dark(#ffffff,#0d0d0c);--line:light-dark(#cfcac2,#34312d);--acc:light-dark(#c8371e,#ff6a4d);--grid:light-dark(#ebe8e3,#24221f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1400px;margin:0 auto}
+h1{font-size:clamp(26px,3.4vw,40px);line-height:1.08;margin:0 0 8px;text-wrap:balance;font-weight:700;max-width:30ch}
+h2{font-size:20px;margin:0 0 8px}
+.sub{color:var(--mute);margin:0;max-width:75ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px}
+.fig{position:relative;min-height:340px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+#stage{min-height:min(68vh,620px);cursor:grab;touch-action:none}#stage.drag{cursor:grabbing}
+.side{display:grid;gap:16px;grid-template-rows:auto auto}
+.side .fig{min-height:260px}
+.cap{font-size:13px;color:var(--mute);margin:6px 2px 0}
+.cap b{color:var(--ink);font-weight:500}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:12px}
+.time{display:flex;gap:12px;align-items:center;flex:1 1 100%}
+#t{flex:1;accent-color:var(--acc);height:44px}
+#tl{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;min-width:7.5em;text-align:right}
+button,select,input[type=text]{font:inherit;font-size:15px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:5px;min-height:40px;padding:0 12px}
+input[type=text]{font-size:16px;width:16em}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#play{min-width:84px;font-weight:700}
+label{display:inline-flex;gap:6px;align-items:center;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--mute);margin-top:10px}
+.bar .ramp{flex:1 1 140px;height:12px;border-radius:3px;max-width:380px}
+#tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:13px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.18);display:none;z-index:5;max-width:260px}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px}
+.notes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.notes ul{margin:0;padding-left:1.2em}.notes li{margin-bottom:6px;max-width:70ch}
+code{font-size:14px;overflow-wrap:anywhere}
+details{margin-top:18px}summary{cursor:pointer;font-weight:500;min-height:32px}
+.scroll{overflow-x:auto;max-height:480px;overflow-y:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:4px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+@media(max-width:900px){.grid,.notes{grid-template-columns:minmax(0,1fr)}#stage{min-height:420px}}
+@media(max-width:600px){table{font-size:13px}#stage{min-height:340px}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Pretwitch cells colored by where they sit on the early posttwitch AP axis</h1>
+  <p class="sub" id="sub">Each dot is a cell in the pretwitch lineage-tracked embryo. Color is that cell's rank along the anterior–posterior axis of the averaged posttwitch embryo just after twitching starts. When the head-to-tail colors stop running in order along the eggshell, the tail has begun to fold back: that is the comma stage.</p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="fig" id="stage"><canvas id="cv" aria-label="3D scatter of pretwitch cells"></canvas><div id="load">Loading data…</div></div>
+      <div class="bar"><span>anterior · rank 1</span><div class="ramp" id="ramp"></div><span id="rmax">posterior</span><span><span class="sw" style="background:#9a9a9a"></span>no annotated descendant</span></div>
+      <div class="ctl">
+        <div class="time"><button id="play" aria-label="Play">Play</button><input id="t" type="range" min="0" max="0" value="0" step="1" aria-label="Time, minutes post first cleavage"><span id="tl">— min</span></div>
+        <button id="vxy" title="View the x–y plane">x–y</button><button id="vxz" title="View the x–z plane">x–z</button><button id="vzy" title="View the z–y plane">z–y</button>
+        <select id="cm" aria-label="Color map"><option value="viridis">Viridis</option><option value="turbo">Turbo (more hue bands)</option></select>
+        <select id="sp" aria-label="Playback speed"><option value="6">6 min/s</option><option value="12" selected>12 min/s</option><option value="24">24 min/s</option></select>
+        <label><input type="checkbox" id="un" checked> Unannotated cells</label>
+        <label><input type="checkbox" id="an" checked> Color ancestors</label>
+        <input type="text" id="hl" placeholder="Highlight lineage, e.g. ABpl" aria-label="Highlight lineage prefix">
+      </div>
+      <p class="cap">Drag to rotate, scroll to zoom, double-click to reset. Arrow keys step one minute, space plays. Axes are the pretwitch image axes (x ≈ AP, y ≈ DV, z ≈ LR), 0.1625 µm voxels.</p>
+    </div>
+    <div class="side">
+      <div class="card"><h2>Order along the eggshell</h2>
+        <div class="fig" id="f2"><canvas id="c2" aria-label="Pretwitch x position versus posttwitch AP rank"></canvas></div>
+        <p class="cap">Horizontal: pretwitch position along x. Vertical: posttwitch AP percentile. A straight diagonal means head-to-tail order is kept. A tail that turns back shows as a hook at the top.</p></div>
+      <div class="card"><h2>Rank correlation over time</h2>
+        <div class="fig" id="f3"><svg id="s3" aria-label="Spearman correlation over time"></svg></div>
+        <p class="cap" id="c3cap">Spearman ρ between pretwitch x and posttwitch AP percentile. Click the chart to jump to a time.</p></div>
+    </div>
+  </div>
+</div>
+
+<div class="band">
+  <div class="notes">
+    <div><h2>How the colors are made</h2><ul id="meth">
+      <li>Early posttwitch AP: each annotated cell's mean <code>AP_micrometers</code> over the window below, from the averaged posttwitch embryo.</li>
+      <li>Those cells are ranked from 1 (most anterior) to N, and the rank is scaled to a 0–1 percentile, which sets the color.</li>
+      <li>A pretwitch cell with the same lineage name takes that cell's color. An earlier cell that has not divided yet (an ancestor) takes the mean percentile of its annotated descendants, matched across founder renames (P0 → AB, P1 → EMS, P2 → C, P3 → D, P4).</li>
+      <li>Gray cells have no annotated posttwitch descendant.</li>
+    </ul></div>
+    <div><h2>Caveats</h2><ul>
+      <li>The posttwitch input is the local snapshot named below. The live pipeline CSV on the PVC may include later edits. To use it, rerun <code>scripts/pretwitch_ap_rank_export.jl</code> with that CSV.</li>
+      <li>The colors of ancestors are averages. Hover a cell to see how many descendants it stands for, and their spread.</li>
+      <li>V5L and V5R (<code>ABplapapaap</code>, <code>ABprapapaap</code>) have identical early AP values in this posttwitch file, and neither name appears in the last pretwitch frame.</li>
+      <li>ρ uses the raw image x axis. It measures how well the order is kept, not the fold geometry itself. Before about 150 min, fewer than 100 cells are colored, so ρ is noisy.</li>
+    </ul></div>
+  </div>
+  <details><summary>Early posttwitch AP ranking, all annotated cells</summary><div class="scroll"><table><thead><tr><th>Rank</th><th>Lineage</th><th class="n">Early AP (µm)</th><th class="n">Percentile</th></tr></thead><tbody id="tb"></tbody></table></div></details>
+</div>
+<div id="tip"></div>
+<script id="data" type="application/json"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const VIR = ['#440154','#482475','#414487','#355f8d','#2a788e','#21918c','#22a884','#44bf70','#7ad151','#bddf26','#fde725'].map(h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16)));
+function viridis(t){ const x = Math.min(1,Math.max(0,t))*(VIR.length-1), i = Math.min(VIR.length-2, Math.floor(x)), f = x-i;
+  return VIR[i].map((a,k) => Math.round(a+(VIR[i+1][k]-a)*f)); }
+function turbo(t){ t = 0.05+0.9*Math.min(1,Math.max(0,t));
+  const c = (a,b,c2,d,e,g) => Math.round(255*Math.min(1,Math.max(0,a+t*(b+t*(c2+t*(d+t*(e+t*g)))))));
+  return [c(0.13572138,4.6153926,-42.66032258,132.13108234,-152.94239396,59.28637943),
+          c(0.09140261,2.19418839,4.84296658,-14.18503333,4.27729857,2.82956604),
+          c(0.1066733,12.64194608,-60.58204836,110.36276771,-89.90310912,27.34824973)]; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let D, frames = [], cur = 0, playing = false, last = 0, acc = 0;
+const st = { yaw: 0, pitch: 0, zoom: 1, cm: 'viridis', un: true, an: true, hl: '' };
+let C = { x: 0, y: 0, z: 0 }, R = 1, X0 = 0, X1 = 1, hits = [];
+const cv = $('#cv'), ctx = cv.getContext('2d'), c2 = $('#c2'), ctx2 = c2.getContext('2d'), s3 = $('#s3'), tip = $('#tip');
+
+function col(cell){ if (cell.v === null || (!st.an && !cell.ex)) return null; return (st.cm === 'turbo' ? turbo : viridis)(cell.v); }
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+function css(v){ probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }
+function isDark(){ const c = css('--panel'), m = c.match(/\d+(\.\d+)?/g).map(Number), k = c.startsWith('color(') ? 255 : 1; return (m[0]+m[1]+m[2])*k < 384; }
+function fit(c){ const r = c.getBoundingClientRect(), d = devicePixelRatio || 1; c.width = Math.round(r.width*d); c.height = Math.round(r.height*d); const g = c.getContext('2d'); g.setTransform(d,0,0,d,0,0); return [r.width, r.height]; }
+function rampCss(){ const f = st.cm === 'turbo' ? turbo : viridis; return 'linear-gradient(90deg,' + [0,.1,.2,.3,.4,.5,.6,.7,.8,.9,1].map(t => `rgb(${f(t)})`).join(',') + ')'; }
+
+function prep(){
+  const v = D.voxel_um; let n = 0, sx = 0, sy = 0, sz = 0;
+  frames = D.frames.map(a => { const f = new Float32Array(a.length); for (let i = 0; i < a.length; i += 4){ f[i] = a[i]; f[i+1] = a[i+1]*v; f[i+2] = a[i+2]*v; f[i+3] = a[i+3]*v; sx += f[i+1]; sy += f[i+2]; sz += f[i+3]; n++; } return f; });
+  C = { x: sx/n, y: sy/n, z: sz/n }; R = 1; X0 = Infinity; X1 = -Infinity;
+  const ds = [];
+  for (const f of frames) for (let i = 0; i < f.length; i += 4){ ds.push(Math.hypot(f[i+1]-C.x, f[i+2]-C.y, f[i+3]-C.z)); X0 = Math.min(X0, f[i+1]); X1 = Math.max(X1, f[i+1]); }
+  ds.sort((a,b) => a-b); R = ds[Math.floor(ds.length*0.995)];
+  const t = $('#t'); t.max = frames.length-1; cur = frames.length-1; t.value = cur;
+  const src = D.source;
+  $('#meth').insertAdjacentHTML('beforeend', `<li>Window: ${esc(src.window[0])}–${esc(src.window[1])} min post first cleavage. ${esc(src.n_ranked)} cells ranked. Posttwitch file <code>${esc(src.posttwitch)}</code>, pretwitch file <code>${esc(src.pretwitch)}</code>.</li>`);
+  $('#rmax').textContent = `posterior · rank ${src.n_ranked}`;
+  const ranked = D.cells.filter(c => c.ex).sort((a,b) => a.v-b.v);
+  $('#tb').innerHTML = ranked.map((c,i) => `<tr><td class="n">${i+1}</td><td><span class="sw" style="background:rgb(${viridis(c.v)})"></span>${esc(c.n)}</td><td class="n">${c.ap.toFixed(1)}</td><td class="n">${c.v.toFixed(3)}</td></tr>`).join('');
+  $('#load').remove(); drawAll();
+}
+
+function project(W, H){
+  const cy = Math.cos(st.yaw), sy = Math.sin(st.yaw), cp = Math.cos(st.pitch), sp = Math.sin(st.pitch), s = st.zoom*Math.min(W*0.47, H*0.62)/R, f = frames[cur], out = [];
+  for (let i = 0; i < f.length; i += 4){
+    const px = f[i+1]-C.x, py = -(f[i+2]-C.y), pz = f[i+3]-C.z;
+    const x1 = cy*px + sy*pz, z1 = -sy*px + cy*pz, y1 = cp*py - sp*z1, z2 = sp*py + cp*z1;
+    out.push({ c: f[i], x: W/2 + x1*s, y: H/2 - y1*s, z: z2 });
+  }
+  return out.sort((a,b) => a.z-b.z);
+}
+
+function draw3(){
+  const [W,H] = fit(cv), dark = isDark();
+  ctx.clearRect(0,0,W,H);
+  const pts = project(W,H), r = Math.max(4, Math.min(8, Math.min(W,H)/90))*Math.sqrt(st.zoom), hl = st.hl.trim();
+  const zs = pts.map(p => p.z), zmin = Math.min(...zs), zmax = Math.max(...zs);
+  hits = [];
+  for (const p of pts){
+    const cell = D.cells[p.c], k = col(cell), dim = hl && !cell.n.startsWith(hl), depth = zmax > zmin ? (p.z-zmin)/(zmax-zmin) : 1;
+    if (!k && !st.un) continue;
+    ctx.globalAlpha = dim ? 0.12 : (k ? 0.55 + 0.45*depth : 0.35 + 0.25*depth);
+    ctx.beginPath(); ctx.arc(p.x, p.y, k ? r : r*0.6, 0, 7);
+    if (k){ ctx.fillStyle = `rgb(${k})`; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = dark ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.4)'; ctx.stroke(); }
+    else { ctx.lineWidth = 1.2; ctx.strokeStyle = '#9a9a9a'; ctx.stroke(); }
+    if (!dim) hits.push({ x: p.x, y: p.y, r: k ? r : r*0.6, c: p.c });
+  }
+  ctx.globalAlpha = 1;
+  // axis triad
+  const cyw = Math.cos(st.yaw), syw = Math.sin(st.yaw), cp = Math.cos(st.pitch), sp = Math.sin(st.pitch), O = [34, H-34];
+  [['x',[1,0,0]],['y',[0,-1,0]],['z',[0,0,1]]].forEach(([n,[px,py,pz]]) => {
+    const x1 = cyw*px + syw*pz, z1 = -syw*px + cyw*pz, y1 = cp*py - sp*z1, ex = O[0]+x1*22, ey = O[1]-y1*22;
+    ctx.strokeStyle = css('--mute'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...O); ctx.lineTo(ex,ey); ctx.stroke();
+    if (Math.hypot(x1,y1) > 0.3){ ctx.fillStyle = css('--ink'); ctx.font = '13px "Schibsted Grotesk",sans-serif'; ctx.fillText(n, O[0]+x1*32-4, O[1]-y1*32+4); }
+  });
+  ctx.fillStyle = css('--ink'); ctx.font = '700 15px "Schibsted Grotesk",sans-serif'; ctx.fillText(`${D.mpfc[cur]} min post first cleavage`, 12, 22);
+  ctx.font = '13px "Schibsted Grotesk",sans-serif'; ctx.fillStyle = css('--mute'); ctx.fillText(`${D.ncolored[cur]} of ${frames[cur].length/4} cells colored`, 12, 40);
+}
+
+function draw2(){
+  const [W,H] = fit(c2), m = { l: 40, r: 10, t: 8, b: 40 }, f = frames[cur];
+  ctx2.clearRect(0,0,W,H);
+  const sx = x => m.l + (x-X0)/(X1-X0)*(W-m.l-m.r), sy = v => H-m.b - v*(H-m.t-m.b);
+  ctx2.strokeStyle = css('--grid'); ctx2.lineWidth = 1; ctx2.fillStyle = css('--mute'); ctx2.font = '12px "Schibsted Grotesk",sans-serif';
+  for (const v of [0,.25,.5,.75,1]){ ctx2.beginPath(); ctx2.moveTo(m.l, sy(v)); ctx2.lineTo(W-m.r, sy(v)); ctx2.stroke(); ctx2.fillText(v.toFixed(2), 4, sy(v)+4); }
+  const step = (X1-X0) > 60 ? 20 : 10;
+  for (let x = Math.ceil(X0/step)*step; x <= X1; x += step){ ctx2.fillText(Math.round(x-X0)+'', sx(x)-6, H-m.b+16); }
+  ctx2.fillText('pretwitch x (µm, from left edge) →', m.l, H-4);
+  const hl = st.hl.trim();
+  for (let i = 0; i < f.length; i += 4){
+    const cell = D.cells[f[i]], k = col(cell); if (!k) continue;
+    ctx2.globalAlpha = hl && !cell.n.startsWith(hl) ? 0.12 : 0.9;
+    ctx2.beginPath(); ctx2.arc(sx(f[i+1]), sy(cell.v), 3, 0, 7); ctx2.fillStyle = `rgb(${k})`; ctx2.fill();
+  }
+  ctx2.globalAlpha = 1;
+}
+
+let peak = 0;
+function draw3s(){
+  const W = s3.clientWidth, H = s3.clientHeight, m = { l: 40, r: 12, t: 12, b: 28 }, rho = D.rho.x, T = D.mpfc;
+  const vals = rho.filter(v => v !== null), lo = Math.floor(Math.min(...vals)*10)/10, hi = 1;
+  const sx = t => m.l + (t-T[0])/(T[T.length-1]-T[0])*(W-m.l-m.r), sy = v => H-m.b - (v-lo)/(hi-lo)*(H-m.t-m.b);
+  peak = 0; let best = -2; rho.forEach((v,i) => { if (v !== null && D.ncolored[i] >= 100 && v > best){ best = v; peak = i; } });
+  const d = rho.map((v,i) => v === null ? '' : `${i && rho[i-1] !== null ? 'L' : 'M'}${sx(T[i]).toFixed(1)},${sy(v).toFixed(1)}`).join('');
+  const yt = []; for (let v = lo; v <= hi + 1e-9; v += (hi-lo) > .5 ? .2 : .1) yt.push(+v.toFixed(2));
+  const xt = []; for (let t = 50; t <= T[T.length-1]; t += W < 360 ? 100 : 50) xt.push(t);
+  const px = sx(T[peak]);
+  s3.innerHTML = yt.map(v => `<line x1="${m.l}" x2="${W-m.r}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--grid)"/><text x="4" y="${sy(v)+4}" font-size="12" fill="var(--mute)">${v.toFixed(1)}</text>`).join('')
+    + xt.map(t => `<text x="${sx(t)}" y="${H-8}" font-size="12" text-anchor="middle" fill="var(--mute)">${t}</text>`).join('')
+    + `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2"/>`
+    + `<circle cx="${px}" cy="${sy(best)}" r="4" fill="var(--ink)"/><text x="${px-8}" y="${sy(best)-10}" font-size="12" text-anchor="end" fill="var(--ink)">peak ${T[peak]} min, ρ ${best.toFixed(3)}</text>`
+    + `<line id="cur" x1="${sx(T[cur])}" x2="${sx(T[cur])}" y1="${m.t}" y2="${H-m.b}" stroke="var(--acc)" stroke-width="2"/>`
+    + `<rect id="hov" x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent" style="cursor:crosshair"/>`;
+  $('#c3cap').innerHTML = `Spearman ρ between pretwitch x and posttwitch AP percentile. Order is best kept at <b>${T[peak]} min</b> and falls after that, as the tail folds. <button id="jump" style="min-height:32px;font-size:13px;margin-left:4px">Jump to ${T[peak]} min</button>`;
+  $('#jump').onclick = () => setT(peak);
+  const hov = $('#hov'), toT = e => { const r = s3.getBoundingClientRect(), t = T[0] + (e.clientX-r.left-m.l)/(W-m.l-m.r)*(T[T.length-1]-T[0]); return Math.max(0, Math.min(T.length-1, Math.round(t-T[0]))); };
+  hov.onmousemove = e => { const i = toT(e); showTip(e, `<b>${T[i]} min</b><br>ρ = ${rho[i] === null ? '—' : rho[i].toFixed(3)}<br>${D.ncolored[i]} cells colored`); };
+  hov.onmouseleave = () => tip.style.display = 'none';
+  hov.onclick = e => setT(toT(e));
+}
+
+function drawAll(){ if (!D) return; draw3(); draw2(); const c = $('#cur'); if (c){ const W = s3.clientWidth, x = 40 + (D.mpfc[cur]-D.mpfc[0])/(D.mpfc[D.mpfc.length-1]-D.mpfc[0])*(W-52); c.setAttribute('x1', x); c.setAttribute('x2', x); } $('#tl').textContent = `${D.mpfc[cur]} min`; }
+function setT(i){ cur = Math.max(0, Math.min(frames.length-1, i)); $('#t').value = cur; drawAll(); }
+function showTip(e, h){ tip.innerHTML = h; tip.style.display = 'block'; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth-w-8, e.clientX+14)+'px'; tip.style.top = (e.clientY+14)+'px'; }
+
+function loop(ts){ if (!playing) return; const dt = last ? (ts-last)/1000 : 0; last = ts; acc += dt*+$('#sp').value;
+  if (acc >= 1){ const n = Math.floor(acc); acc -= n; if (cur + n > frames.length-1){ setT(frames.length-1); togglePlay(false); return; } setT(cur+n); } requestAnimationFrame(loop); }
+function togglePlay(on){ playing = on ?? !playing; $('#play').textContent = playing ? 'Pause' : 'Play'; $('#play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  if (playing){ if (cur >= frames.length-1) setT(0); last = 0; acc = 0; requestAnimationFrame(loop); } }
+
+// interaction
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw: st.yaw, pitch: st.pitch }; cv.setPointerCapture(e.pointerId); $('#stage').classList.add('drag'); tip.style.display = 'none'; });
+cv.addEventListener('pointermove', e => {
+  if (drag){ st.yaw = drag.yaw + (e.clientX-drag.x)*0.01; st.pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, drag.pitch + (e.clientY-drag.y)*0.01)); draw3(); return; }
+  if (!D) return; const r = cv.getBoundingClientRect(), x = e.clientX-r.left, y = e.clientY-r.top; let h = null;
+  for (const p of hits) if ((p.x-x)**2 + (p.y-y)**2 <= (p.r+3)**2) h = p;
+  if (!h){ tip.style.display = 'none'; return; }
+  const c = D.cells[h.c];
+  showTip(e, `<b>${esc(c.n)}</b><br>` + (c.v === null ? 'No annotated posttwitch descendant' :
+    (c.ex ? `Early AP ${c.ap.toFixed(1)} µm<br>Percentile ${c.v.toFixed(3)} (rank ${Math.round(c.v*(D.source.n_ranked-1))+1})`
+          : `Ancestor of ${c.nd} annotated cell${c.nd>1?'s':''}<br>Mean percentile ${c.v.toFixed(3)} ± ${c.sd.toFixed(3)}<br>Mean early AP ${c.ap.toFixed(1)} µm`)));
+});
+const endDrag = () => { drag = null; $('#stage').classList.remove('drag'); };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('pointerleave', () => { if (!drag) tip.style.display = 'none'; });
+cv.addEventListener('wheel', e => { e.preventDefault(); st.zoom = Math.max(0.4, Math.min(6, st.zoom*Math.exp(-e.deltaY*0.0015))); draw3(); }, { passive: false });
+cv.addEventListener('dblclick', () => { st.yaw = 0; st.pitch = 0; st.zoom = 1; draw3(); });
+$('#t').addEventListener('input', e => setT(+e.target.value));
+$('#play').onclick = () => togglePlay();
+const view = (y, p) => () => { st.yaw = y; st.pitch = p; draw3(); };
+$('#vxy').onclick = view(0, 0); $('#vxz').onclick = view(0, Math.PI/2); $('#vzy').onclick = view(-Math.PI/2, 0);
+$('#cm').onchange = e => { st.cm = e.target.value; $('#ramp').style.background = rampCss(); drawAll(); };
+$('#un').onchange = e => { st.un = e.target.checked; draw3(); };
+$('#an').onchange = e => { st.an = e.target.checked; drawAll(); };
+$('#hl').oninput = e => { st.hl = e.target.value; drawAll(); };
+document.addEventListener('keydown', e => { if (!D || e.target.matches('input[type=text],select,button')) return;
+  if (e.key === 'ArrowRight'){ setT(cur+1); e.preventDefault(); } else if (e.key === 'ArrowLeft'){ setT(cur-1); e.preventDefault(); } else if (e.key === ' '){ togglePlay(); e.preventDefault(); } });
+const ro = new ResizeObserver(() => { if (D){ draw3s(); drawAll(); } }); ro.observe($('#stage')); ro.observe($('#f2')); ro.observe($('#f3'));
+const mo = new MutationObserver(() => { if (D){ draw3s(); drawAll(); } }); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+$('#ramp').style.background = rampCss();
+
+async function load(){
+  const emb = $('#data').textContent.trim();
+  if (emb.length > 2){ D = JSON.parse(emb); }
+  else {
+    try {
+      const res = await fetch('data.json'), rd = res.body.getReader(), parts = []; let got = 0;
+      for (;;){ const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('#load').textContent = `Loading data… ${(got/1048576).toFixed(1)} MB`; }
+      D = JSON.parse(await new Blob(parts).text());
+    } catch (err) { $('#load').textContent = 'Could not load data.json. This page loads its data from a data.json file beside it, which browsers block for files opened from disk. Open pretwitch_ap_rank_standalone.html instead, which has the data built in, or serve this folder over HTTP (python3 -m http.server).'; return; }
+  }
+  prep(); draw3s(); drawAll();
+}
+load();
+}
+</script>
+</body>
+</html>
