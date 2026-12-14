@@ -50,6 +50,7 @@ const ENDPOINTS = [
     ("modified_times",                        "/modified_times/"),
     ("lattice_orientation",                   "/lattice_orientation/"),
     ("fix_annotation_ap_axis",                "/fix_annotation_ap_axis/"),
+    ("twisted_untwisted",                     "/twisted_untwisted/"),
 ]
 
 # Signatures of a Julia exception / Bonito error page. Kept specific to avoid

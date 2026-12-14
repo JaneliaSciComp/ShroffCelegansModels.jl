@@ -30,5 +30,6 @@ include("apps/DebugApAxis.jl")
 include("apps/DebugApAxisLive.jl")
 include("apps/DebugApAxisRetrackLive.jl")
 include("apps/FixApAxis.jl")
+include("apps/TwistedUntwisted.jl")
 
 end # module ShroffCelegansModelsWebInterface
