@@ -433,6 +433,39 @@ spec:
             failureThreshold: 10
             periodSeconds: 30
 
+        - name: twisted-untwisted
+          image: image-registry.openshift-image-registry.svc:5000/shroff-data/shroff-data:latest
+          command:
+            - julia
+            - --threads=auto
+            - --project=/app/ShroffCelegansModels.jl/web
+            - /app/ShroffCelegansModels.jl/web/scripts/web_twisted_untwisted.jl
+          ports:
+            - containerPort: 9402
+          workingDir: /app/ShroffCelegansModels.jl
+          env:
+            - name: SHROFF_HOST
+              value: "shroff-data.int.janelia.org"
+          volumeMounts:
+            - name: nearline
+              mountPath: /nearline/shroff
+              readOnly: true
+            - name: annotations
+              mountPath: /data/annotations
+              readOnly: true
+          resources:
+            requests:
+              memory: 2Gi
+              cpu: 250m
+            limits:
+              memory: 3Gi
+              cpu: "2"
+          startupProbe:
+            tcpSocket:
+              port: 9402
+            failureThreshold: 10
+            periodSeconds: 30
+
       volumes:
         - name: static-files
           emptyDir: {}

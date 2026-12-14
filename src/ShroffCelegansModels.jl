@@ -73,6 +73,7 @@ module ShroffCelegansModels
     include("demo_averaging/seam_cell_pts.jl")
     include("demo_averaging/lattice_orientation.jl")
     include("demo_averaging/fix_annotation_ap_axis.jl")
+    include("demo_averaging/twisted_untwisted_embryo.jl")
     include("demo_averaging/get_avg_models.jl")
     include("demo_averaging/transform_annotations.jl")
     include("demo_averaging/get_group_annotation_positions_over_time.jl")
