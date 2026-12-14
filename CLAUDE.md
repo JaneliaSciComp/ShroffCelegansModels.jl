@@ -151,3 +151,4 @@ Current notes:
 - `notes/copy-movies-to-pvc.md` — how to manually copy MP4 movies to the OpenShift PVC
 - `notes/lsf-from-mac.md` — submitting and monitoring LSF jobs from a Mac via SSH
 - `notes/2026-06-09-recompute-seam-cells.md` — recompute run log (seam-cell injection)
+- `notes/2026-12-14-local-analysis-files.md` — contents of the local, uncommitted `scratch/2026-12-14-pretwitch-posttwitch-analysis-files/` (posttwitch snapshot, strain averaging, pretwitch orientation movies, RIBL report) and how to regenerate each file
