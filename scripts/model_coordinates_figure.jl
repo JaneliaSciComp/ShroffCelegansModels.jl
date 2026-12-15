@@ -23,7 +23,8 @@
 # not cross where avoidable.
 #
 # Usage:
-#   julia --project=web scripts/model_coordinates_figure.jl [dataset_RegB_dir] [timepoint] [cross_section_cell]
+#   julia --project=web scripts/model_coordinates_figure.jl [dataset_RegB_dir] [timepoint|middle] [cross_section_cell]
+# Default timepoint: DEFAULT_TIMEPOINT (pre-2-fold). Each figure carries a timestamp line.
 
 include(joinpath(@__DIR__, "twisted_model_figure.jl"))   # remap_path, pick_timepoint, fourier_cross_section, colours
 using ShroffCelegansModels: transverse_spline, StraightenedCelegansModel
@@ -298,7 +299,7 @@ end
 
 function model_coordinates_figures(
     dataset_path::AbstractString = DEFAULT_DATASET;
-    timepoint::Union{Integer, Nothing} = nothing,
+    timepoint::Union{Integer, Nothing} = DEFAULT_TIMEPOINT,
     cross_section_cell::AbstractString = "V1",
     twisted_azimuth = TWISTED_AZIMUTH,      # same view as twisted_model_figure
     twisted_elevation = TWISTED_ELEVATION,
@@ -345,6 +346,7 @@ function model_coordinates_figures(
         wx = maximum(first, geom) - minimum(first, geom); hy = maximum(last, geom) - minimum(last, geom)
         placed = wx >= hy ? layout_labels(labels, geom, s) : layout_labels_columns(labels, geom, s)
         fig = draw_figure(g2, placed, figure_limits(geom, placed, s), s)
+        add_timestamp!(fig, timestamp_text(ds, idx, tp, model) * " · $name")
         base = joinpath(outdir, "model_coordinates_$(name)_$(stem)")
         save(base * ".pdf", fig; backend = CairoMakie)
         save(base * ".png", fig; backend = CairoMakie, px_per_unit = 1)
@@ -356,7 +358,7 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     path = length(ARGS) >= 1 ? ARGS[1] : DEFAULT_DATASET
-    tp = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : nothing
+    tp = length(ARGS) >= 2 ? parse_timepoint_arg(ARGS[2]) : DEFAULT_TIMEPOINT
     cell = length(ARGS) >= 3 ? ARGS[3] : "V1"
     model_coordinates_figures(path; timepoint = tp, cross_section_cell = cell)
 end

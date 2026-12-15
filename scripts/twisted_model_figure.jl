@@ -1,14 +1,18 @@
 # Vector figures of one worm spline model, twisted (as imaged) and straightened,
 # for Illustrator.
 #
-# Shows the analytical representation of the model at one post-twitch timepoint:
+# Shows the analytical representation of the model at one timepoint (by default
+# the first post-twitch timepoint, before the 2-fold stage):
 #   - all 32 transverse (longitudinal) natural cubic B-splines (grey),
 #   - the right seam spline (1, green) and left seam spline (17, magenta),
 #     coloured as in MIPAV's LatticeModel (right = green, left = magenta, centre = red),
 #   - the central spline (red),
 #   - Fourier-series cross sections at each lattice knot (dark grey rings): the
 #     trigonometric interpolant through the 32 spline points of that cross section,
-#   - the seam cells, labelled.
+#   - the seam cells, labelled,
+#   - a timestamp line above the drawing: strain/embryo, timepoint, and time in
+#     minutes post first cleavage on the standardized post-twitch timeline
+#     (381-751 mpfc, as in the pipeline exports), plus body length.
 #
 # The model is projected orthographically to 2-D (a rotation, never a mirror)
 # and drawn with lines/scatter/text only, so CairoMakie writes an all-vector
@@ -17,11 +21,11 @@
 # Helvetica text; the script therefore needs macOS.
 #
 # Usage:
-#   julia --project=web scripts/twisted_model_figure.jl [dataset_RegB_dir] [timepoint]
+#   julia --project=web scripts/twisted_model_figure.jl [dataset_RegB_dir] [timepoint|middle]
 #
 # writes figures/twisted_model_*.pdf and figures/straightened_model_*.pdf (+ .png
-# previews). Defaults to OD1599_NU 112619_Pos0 and the middle timepoint of its
-# post-twitch range. The data are read from the /Volumes/shroff mount.
+# previews). Defaults to OD1599_NU 112619_Pos0 at timepoint DEFAULT_TIMEPOINT;
+# `middle` picks the middle of its post-twitch range instead. The data are read from the /Volumes/shroff mount.
 
 using ShroffCelegansModels
 using ShroffCelegansModels: transverse_splines, central_spline
@@ -32,6 +36,12 @@ using LinearAlgebra: norm, normalize, cross, dot
 using ShroffCelegansModels.GeometryBasics: Vec3
 
 const DEFAULT_DATASET = "/Volumes/shroff/shrofflab/OD1599_NU/112619_Pos0/Decon_reg/RegB"
+# First post-twitch timepoint of the default embryo (start of its cell key range):
+# body length 90.8 µm, i.e. before the 2-fold stage. `nothing` = middle of the range.
+const DEFAULT_TIMEPOINT = 8
+# Standardized post-twitch timeline used by the pipeline exports (resave_for_ben,
+# explicit_export): the cell-key range maps linearly onto 381-751 min post first cleavage.
+const MPFC_RANGE = (381, 751)
 
 const R_COLOR = RGBf(0, 1, 0)        # MIPAV right
 const L_COLOR = RGBf(1, 0, 1)        # MIPAV left
@@ -155,10 +165,34 @@ function join_polylines(curves)
     return out
 end
 
+"""Standardized minutes post first cleavage of range index `idx` (1-based) of `n`."""
+standard_mpfc(idx, n) = MPFC_RANGE[1] + (MPFC_RANGE[2] - MPFC_RANGE[1]) * (idx - 1) / max(n - 1, 1)
+
+"""One-line timestamp for a figure: dataset, timepoint, standardized time, body length."""
+function timestamp_text(ds, idx, tp, model)
+    parts = splitpath(ds.path)
+    i = findfirst(q -> occursin(r"^[A-Z]+\d+", q), parts)
+    who = isnothing(i) ? basename(ds.path) : join(parts[i:min(i + 1, end)], " ")
+    n = length(range(ds.cell_key))
+    mpfc = round(standard_mpfc(idx, n); digits = 1)
+    L = round(ShroffCelegansModels.Types.model_length(model) * ShroffCelegansModels.voxel_size; digits = 1)
+    return "$who · timepoint $tp · $mpfc min post first cleavage (standardized) · body length $L µm"
+end
+
+"""Put the timestamp above the drawing (editable Helvetica text) and refit the figure."""
+function add_timestamp!(fig, text; fontsize = 14)
+    Label(fig[0, 1], text; halign = :left, fontsize, color = :black, tellwidth = false,
+          padding = (4, 4, 6, 4))
+    resize_to_layout!(fig)
+    return fig
+end
+
+parse_timepoint_arg(a) = a == "middle" ? nothing : parse(Int, a)
+
 function pick_timepoint(ds, mts, requested)
     r = collect(range(ds.cell_key))
-    target = isnothing(requested) ? length(r) ÷ 2 + 1 :
-             something(findfirst(==(requested), r), error("timepoint $requested not in $(first(r)):$(last(r))"))
+    target = isnothing(requested) ? length(r) ÷ 2 + 1 : findfirst(==(requested), r)
+    isnothing(target) && error("timepoint $requested not in $(first(r)):$(last(r))")
     # search outward from the target for a non-outlier timepoint with a model
     for d in 0:length(r)
         for idx in unique((target - d, target + d))
@@ -174,7 +208,7 @@ end
 
 function twisted_model_figure(
     dataset_path::AbstractString = DEFAULT_DATASET;
-    timepoint::Union{Integer, Nothing} = nothing,
+    timepoint::Union{Integer, Nothing} = DEFAULT_TIMEPOINT,
     n_samples::Integer = 400,
     ring_samples::Integer = 256,
     cross_sections_between::Integer = 0,
@@ -260,7 +294,7 @@ function twisted_model_figure(
           align = (:left, :bottom), offset = (5, 3))
     text!(ax, l_pts[ls]; text = l_names[ls], color = L_COLOR, fontsize = 16,
           align = (:right, :top), offset = (-5, -3))
-    resize_to_layout!(fig)
+    add_timestamp!(fig, timestamp_text(ds, idx, tp, model) * (straightened ? " · straightened" : ""))
 
     mkpath(outdir)
     parts = splitpath(ds.path)
@@ -276,7 +310,7 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     path = length(ARGS) >= 1 ? ARGS[1] : DEFAULT_DATASET
-    tp = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : nothing
+    tp = length(ARGS) >= 2 ? parse_timepoint_arg(ARGS[2]) : DEFAULT_TIMEPOINT
     twisted_model_figure(path; timepoint = tp)
     twisted_model_figure(path; timepoint = tp, straightened = true)
 end
